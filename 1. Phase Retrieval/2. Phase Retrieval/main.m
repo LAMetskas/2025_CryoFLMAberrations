@@ -31,6 +31,12 @@ addpath(fullfile(gitpath, 'helpers'));
 addpath('.\Support\tag\RC1\PSF Toolbox');
 
 %% ------------------------------------------------------------------------
+% Output Directory Configuration
+% -------------------------------------------------------------------------
+save_dir = '..\3. Test Data\1. Bead Stack RT\Results\';
+
+
+%% ------------------------------------------------------------------------
 % Initialize PRPSF Object and Set Parameters
 % -------------------------------------------------------------------------
 disp('Generating pupil function and estimating aberration using Phase Retrieval');
@@ -43,7 +49,7 @@ probj.Gain = 7;
 
 % Optical system configuration
 probj.PRstruct.NA = 0.9;
-probj.PRstruct.Lambda = 0.515;  % Wavelength in µm
+probj.PRstruct.Lambda = 0.525;  % Wavelength in µm
 probj.PRstruct.RefractiveIndex = 1;
 probj.Pixelsize = 0.130;        % µm/pixel
 
@@ -58,7 +64,7 @@ probj.resizeFactor = 1;
 % Set Z positions (in microns) for the focal stack
 % -------------------------------------------------------------------------
 Zpos_plane1 = -1:0.2:1; %for rt
-% Zpos_plane1 = -1.4:0.2:1.4; %for cryoT
+% Zpos_plane1 = -2:0.2:2; %for cryoT
 probj.Zpos = Zpos_plane1;
 probj.Zindstart = 1;
 probj.Zindend = numel(Zpos_plane1);
@@ -103,12 +109,8 @@ probj.precalsigma();
 disp(['Calculated Gaussian blur kernel size: [', num2str(probj.gBlur), ']']);
 
 % % Set Gaussian blur parameter manually
-% probj.gBlur = 1; %for cryoT beads, use 1.1 for more diffused pattern
+% probj.gBlur = 0.5; %for cryoT beads, use 1.1 for more diffused pattern
 
-%% ------------------------------------------------------------------------
-% Output Directory Configuration
-% -------------------------------------------------------------------------
-save_dir = 'F:\cryoFLM\codes\MLE_publish_version\1. Phase Retrieval\3. Test Data\RT Temperature Bead Stack\';
 
 if ~exist(save_dir, 'dir')
     mkdir(save_dir);
@@ -129,9 +131,13 @@ for iteration = 1:max_iterations
     probj.ncc_values = [];
     probj.mse_values = [];
     probj.loglikelihood_values = [];
-
+    
+    tic;                            % start timing
     % Perform phase retrieval update
     probj.phaseretrieve();
+    elapsedTime = toc;              % stop and store elapsed time
+
+    fprintf("Phase retrieval took %.3f seconds.\n", elapsedTime);
 
     % Save intermediate results
     save(fullfile(save_dir, ['PR-PSF_iteration_', num2str(iteration), '.mat']), 'probj');

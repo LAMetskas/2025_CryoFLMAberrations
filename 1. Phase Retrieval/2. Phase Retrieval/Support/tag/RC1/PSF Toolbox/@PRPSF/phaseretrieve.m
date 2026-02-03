@@ -12,7 +12,7 @@ function phaseretrieve(obj)
     disp('Beginning optimization...');
 
     llfun = @(x) calc_nLogLikelihood(obj, obj.Mpsf_subroi, ...
-        calc_img_fromCoeffVec(x ./ coeffFactor, z, ...
+        calc_img_fromCoeffVec(obj, x ./ coeffFactor, z, ...
         obj.ZernikeorderN, k_z, obj.sVec, obj.bgVec, ...
         obj.gBlur, obj.resizeFactor, R, obj.Z.ZM, ...
         obj.PSF_size_forMLE, obj.NA_constrain));
@@ -86,7 +86,7 @@ end
 
 function [imgsOut_raw, pupil_phase, pupil_mag] = generate_psf(obj,R_measuredpsf, coeffVec_final, z, k_z, R)
     % Generate PSF images based on final coefficients
-    [imgsOut_raw, aberrPhase, pupil_mag, pupil_phase] = calc_img_fromCoeffVec(coeffVec_final, z, ...
+    [imgsOut_raw, aberrPhase, pupil_mag, pupil_phase] = calc_img_fromCoeffVec(obj, coeffVec_final, z, ...
         obj.ZernikeorderN, k_z, obj.sVec, obj.bgVec, obj.gBlur, obj.resizeFactor, ...
         R, obj.Z.ZM, R_measuredpsf, obj.NA_constrain);
 end
@@ -110,7 +110,7 @@ function update_obj_properties(obj, coeffVec_final, pupil_phase, pupil_mag, imgs
 end
 
 %function [imgsOut, aberrPhase, pupil_mag, pupil_phase] = calc_img_fromCoeffVec(coeffVec, zVec, ZernikeorderN, k_z, sVec, bgVec, gBlur, resizeFactor, R, ZM, PSF_size_forMLE, NA_constrain)
-function [imgsOut, aberrPhase, pupil_mag, pupil_phase] = calc_img_fromCoeffVec(coeffVec, zVec, ZernikeorderN, k_z, sVec, bgVec, gBlur, resizeFactor, R, ZM, PSF_size_forMLE, NA_constrain)
+function [imgsOut, aberrPhase, pupil_mag, pupil_phase] = calc_img_fromCoeffVec_( coeffVec, zVec, ZernikeorderN, k_z, sVec, bgVec, gBlur, resizeFactor, R, ZM, PSF_size_forMLE, NA_constrain)
     % Initialize variables
     N = length(zVec);
     Rpupil_mag = zeros(R, R, N); % retrieved pupil function magnitude
@@ -177,6 +177,154 @@ function [imgsOut, aberrPhase, pupil_mag, pupil_phase] = calc_img_fromCoeffVec(c
     pupil_phase = mean(Rpupil_phase, 3);
     pupil_phase = pupil_phase ./ abs(pupil_phase);
     
+    Fig3 = mean(Rpupil_mag, 3) .* NA_constrain;
+    Fig4 = abs(pupil_phase) .* Fig3;
+    Fig4 = Fig4.^2;
+    Fig4 = Fig4 ./ sum(Fig4(:));
+    pupil_mag = sqrt(Fig4);
+end
+
+
+function [imgsOut, aberrPhase, pupil_mag, pupil_phase] = calc_img_fromCoeffVec(...
+    obj, coeffVec, zVec, ZernikeorderN, k_z, sVec, bgVec, gBlur, resizeFactor, ...
+    R, ZM, PSF_size_forMLE, NA_constrain)
+
+    % ==========================================================
+    % Use precomputed parameters from PRPSF.precomputeParam()
+    % ==========================================================
+    lambda     = obj.PRstruct.Lambda;
+    n3         = 1.0;           % immersion medium index (air)
+
+
+    % Initialize variables
+    N = length(zVec);
+    Rpupil_mag = zeros(R, R, N); % retrieved pupil function magnitude
+    Rpupil_phase = zeros(R, R, N); % retrieved pupil function phase
+    pupil_mag = zeros(R, R);
+
+    nZernikeCoeffs = (ZernikeorderN + 1) * (ZernikeorderN + 2) / 2; 
+   
+    coeffVec_m = zeros(nZernikeCoeffs,1);
+    coeffVec_m(1)=1;
+    
+    % Generate the pupil magnitude using Zernike polynomials
+    for k = 1 : nZernikeCoeffs 
+        pupil_mag = pupil_mag + ZM(:, :, k) .* coeffVec_m(k);
+    end
+
+    coeffVec=coeffVec';
+    coeffVec_p=[0, 0,0,0,coeffVec];
+
+    aberrPhase = zeros(R, R);
+    for k = 1 : nZernikeCoeffs
+        aberrPhase = aberrPhase + ZM(:, :, k) .* coeffVec_p(k);
+    end
+    aberrPhase = exp(1i .* aberrPhase);
+
+    % --- Allocate output ---
+    Nframes = numel(zVec);
+    imgsOut = nan(PSF_size_forMLE, PSF_size_forMLE, Nframes);
+    vmode='scalar-equivalent';
+    % vmode='vectorial-dipole-2layer';
+    % --- Loop over z-positions ---
+    R = size(pupil_mag,1);
+    PSF_stack = zeros(R, R, Nframes);
+
+    for j = 1:Nframes
+        switch vmode
+            case 'scalar-equivalent'
+                defocus_phase = 2 * pi * 1i * zVec(j) * k_z;   
+                pupil_complex = pupil_mag .* exp(defocus_phase) .* aberrPhase;
+                
+                Rpupil_mag(:, :, j) = abs(pupil_complex);
+                Rpupil_phase(:, :, j) = pupil_complex ./ Rpupil_mag(:, :, j) .* exp(-defocus_phase .* 1i);
+        
+                % Generate the PSF from the pupil function
+                Eimg_OS = abs(fftshift(fft2(pupil_complex)));
+                Iimg_full = Eimg_OS.^2;
+                Iimg_full = Iimg_full ./ sum(Iimg_full(:));
+                PSF_stack(:,:,j) = Iimg_full;
+     
+           case 'vectorial-dipole-2layer'
+                % Optical constants
+                lambda = 0.515;       % µm
+                n1 = 1.33;            % sample (e.g., water or ice)
+                n3 = 1.00;            % immersion (air objective)
+                k0 = 2*pi/lambda;
+            
+                % Use precomputed maps
+                k_r = obj.k_r;        % spatial frequency radius
+                phi = obj.Phi;        % azimuthal angle map
+            
+                % Get w_mn for two-layer system
+                [wx, wy, cos_theta3] = wmn_dipole_two_layer(n1, n3, lambda, k_r, phi);
+            
+                % Defocus phase (Debye form)
+                defocus_phase = exp(1i * k0 * n3 * zVec(j) .* cos_theta3);
+            
+                % Apodization (use (cosθ)^α if √cosθ suppresses too much)
+                alpha_apod = 0.5;
+                Aapo = (cos_theta3) .^ alpha_apod;
+
+                pupil_phase   = aberrPhase;
+                % Pupil field (your existing pupil_mag and pupil_phase)
+                U0 = Aapo .* pupil_mag .* pupil_phase .* defocus_phase;
+            
+                % Freely rotating dipole ensemble → average over px, py, pz
+                Iimg_full = 0;
+                for nidx = 1:3
+                    Ux = U0 .* wx(:,:,nidx);
+                    Uy = U0 .* wy(:,:,nidx);
+                    Ex = fftshift(fft2(fftshift(Ux)));
+                    Ey = fftshift(fft2(fftshift(Uy)));
+                    Iimg_full = Iimg_full + (1/3) * (abs(Ex).^2 + abs(Ey).^2);
+                end
+            
+                % Normalize per frame
+                Iimg_full = Iimg_full ./ sum(Iimg_full(:));
+        
+        end
+
+        % scale signal and add background
+        if any(sVec)
+            Iimg_full = Iimg_full * coeffVec(end-1)*sVec(j)*10;
+            Iimg_full = Iimg_full + max(0, coeffVec(end)*bgVec(j)*10);
+        end
+
+        % optional Gaussian blur
+        if gBlur > 0
+            h = fspecial('gaussian', [round(6*gBlur+1) round(6*gBlur+1)], gBlur);
+            Iimg_full = imfilter(Iimg_full, h);
+        end
+
+        % crop to ROI
+        Iimg = Iimg_full(R/2 - PSF_size_forMLE/2 + 1 : R/2 + PSF_size_forMLE/2, ...
+                         R/2 - PSF_size_forMLE/2 + 1 : R/2 + PSF_size_forMLE/2);
+
+        imgsOut(:,:,j) = Iimg;
+    end
+
+    % figure;
+    % idx_show = round(linspace(1, Nframes, 11));  % pick 9 slices
+    % 
+    % for i = 1:numel(idx_show)
+    %     j = idx_show(i);
+    %     subplot(3,4,i);
+    %     imagesc(imgsOut(:,:,j));
+    %     axis image off;
+    %     title(sprintf('z = %.1f nm', zVec(j)*1e3));
+    % end
+    % 
+    % colormap hot;
+    % sgtitle('PSF evolution across z');
+
+    % normalize pupil magnitude for visualization
+    % pupil_mag = pupil_mag .* aperture;
+
+    % Normalize the pupil phase and magnitude
+    pupil_phase = mean(Rpupil_phase, 3);
+    pupil_phase = pupil_phase ./ abs(pupil_phase);
+
     Fig3 = mean(Rpupil_mag, 3) .* NA_constrain;
     Fig4 = abs(pupil_phase) .* Fig3;
     Fig4 = Fig4.^2;
@@ -261,3 +409,39 @@ function save2tiff(imageArray, filename)
     t.close();
 end
 
+function [wx, wy, cos_theta3] = wmn_dipole_two_layer(n1, n3, lambda, k_r, phi)
+    % Two-layer dipole emission model (sample → immersion, no coverslip)
+    % Outputs wx, wy for n = {px, py, pz} components, averaged over 3 orientations
+    
+    % Objective-side angle θ3
+    sin_theta3 = min(max((lambda .* k_r) ./ n3, 0), 1);
+    cos_theta3 = sqrt(max(0, 1 - sin_theta3.^2));
+    
+    % Sample-side angle θ1 from Snell's law
+    sin_theta1 = min(max((n3/n1) .* sin_theta3, 0), 1);
+    cos_theta1 = sqrt(max(0, 1 - sin_theta1.^2));
+    
+    % Fresnel transmission for interface 1→3
+    tauP13 = (2*n1.*cos_theta1) ./ (n1.*cos_theta3 + n3.*cos_theta1 + eps);
+    tauS13 = (2*n1.*cos_theta1) ./ (n1.*cos_theta1 + n3.*cos_theta3 + eps);
+    
+    TP = tauP13;
+    TS = tauS13;
+    
+    % P and S components (eq. 3.14)
+    cphi = cos(phi); sphi = sin(phi);
+    Ppx = TP .* cos_theta1 .* cphi;
+    Ppy = TP .* cos_theta1 .* sphi;
+    Ppz = -TP .* sin_theta1;
+    Spx = -TS .* sphi;
+    Spy =  TS .* cphi;
+    Spz =  0;
+    
+    % Convert to Cartesian pupil components (eq. 3.13)
+    wx_px = Ppx .* cphi - Spx .* sphi;   wy_px = Ppx .* sphi + Spx .* cphi;
+    wx_py = Ppy .* cphi - Spy .* sphi;   wy_py = Ppy .* sphi + Spy .* cphi;
+    wx_pz = Ppz .* cphi - Spz .* sphi;   wy_pz = Ppz .* sphi + Spz .* cphi;
+    
+    wx = cat(3, wx_px, wx_py, wx_pz);
+    wy = cat(3, wy_px, wy_py, wy_pz);
+end
