@@ -161,12 +161,13 @@ probj.genMpsf();
 probj.estdata();
 
 
-% Estimate PSF width (sigma) using the updated phase model
-probj.precalsigma();
-disp(['Calculated Gaussian blur kernel size: [', num2str(probj.gBlur), ']']);
-
-% Optional: set the Gaussian blur parameter manually instead
-% probj.gBlur = 0.5;
+switch dataset
+    case 'RT'
+        probj.precalsigma();
+    case 'Cryo'
+        probj.gBlur = 1;
+end
+disp(['Gaussian blur kernel size: [', num2str(probj.gBlur), ']']);
 
 
 if ~exist(save_dir, 'dir')
@@ -180,9 +181,14 @@ end
 % Phase Retrieval Loop (Iterative Optimization)
 % -------------------------------------------------------------------------
 max_iterations = 1;
+% The initial Zernike coefficients are drawn at random (phaseretrieve.m).
+% Fix the seed so that the results are reproducible. Each iteration uses a
+% different seed (rng_seed + iteration - 1), i.e. a different starting point.
+rng_seed = 1;
 
 for iteration = 1:max_iterations
     disp(['Iteration ', num2str(iteration), ' of ', num2str(max_iterations)]);
+    rng(rng_seed + iteration, 'twister');
 
     % Clear previous iteration metrics
     probj.ncc_values = [];

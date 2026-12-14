@@ -19,12 +19,15 @@ probj.precomputeParam();
 
 %% Phase retrieval iterative loop
 % Select the dataset (same as in main.m)
-dataset = 'RT';   % 'RT' or 'Cryo'
+dataset = 'Cryo';   % 'RT' or 'Cryo'
 switch dataset
     case 'RT',   save_dir = fullfile(rootdir, '..', '3. Test Data', '1. Bead Stack RT', 'Results');
     case 'Cryo', save_dir = fullfile(rootdir, '..', '3. Test Data', '2. Bead Stack Cryo', 'Results');
     otherwise,   error('dataset must be ''RT'' or ''Cryo''.');
 end
+
+% Axial range (um) of the planes shown in the PSF figures
+z_range = [-1.0, 1.0];
 
 num_iterations=1;
 for iteration = 1:num_iterations
@@ -39,6 +42,15 @@ for iteration = 1:num_iterations
     fitted_psf    = probj.PSFstruct.PRpsf;
     coefficients  = probj.phase_coefficients;
     pupil_phase   = probj.PRstruct.Pupil.phase;
+
+    % Keep only the planes within z_range for the PSF figures
+    zpos = probj.Zpos(:)';
+    if numel(zpos) ~= size(raw_psf, 3)
+        zpos = zpos(probj.Zindstart:probj.Zindstep:probj.Zindend);
+    end
+    zsel = zpos >= z_range(1) - 1e-6 & zpos <= z_range(2) + 1e-6;
+    raw_psf    = raw_psf(:, :, zsel);
+    fitted_psf = fitted_psf(:, :, zsel);
 
     % Draw and save pupil phase
     probj.draw_pupil(save_dir, iteration);
@@ -104,18 +116,25 @@ function draw_colormap_all_frames_together(stack1, stack2, save_name1, save_name
 end
 
 function save_rgb_image(rgb_image, filename, title_str)
-    fig = figure('Visible', 'off');
+    fig = figure('Visible', 'off', 'Color', 'w');
     imshow(rgb_image, 'InitialMagnification', 'fit');
     % title(title_str); 
     xlabel('X'); ylabel('Z'); colorbar;
-    saveas(fig, filename);
+    % Save with the white margins cropped to the content
+    exportgraphics(fig, filename, 'Resolution', 300, 'BackgroundColor', 'white');
     close(fig);
 end
 
 function save_montage(rgb_stack, filename, title_str)
-    fig = figure('Visible', 'off');
-    montage(rgb_stack, 'Size', [1 NaN]);
-    title(title_str);
-    saveas(fig, filename);
+    % Size the figure to the aspect ratio of the montage so that the title
+    % is not cut off and there is little empty space around the images
+    [ny, nx, ~, nz] = size(rgb_stack);
+    fig = figure('Visible', 'off', 'Color', 'w', 'Units', 'pixels', ...
+        'Position', [100 100 nz*nx*6 ny*6 + 60]);
+    ax = axes(fig, 'Units', 'normalized', 'Position', [0.01 0.01 0.98 0.98*ny*6/(ny*6 + 60)]);
+    montage(rgb_stack, 'Size', [1 NaN], 'Parent', ax);
+    title(ax, title_str);
+    % Save with the white margins cropped to the content
+    exportgraphics(fig, filename, 'Resolution', 300, 'BackgroundColor', 'white');
     close(fig);
 end

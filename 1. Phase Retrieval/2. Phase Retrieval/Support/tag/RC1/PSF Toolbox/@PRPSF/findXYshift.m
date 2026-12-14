@@ -43,7 +43,7 @@ function findXYshift(obj)
     % Store the results in the object properties
     obj.Beadcenter = Centers;
     obj.BeadXYshift = Dxy(4:5);
-    %obj.BeadXYshift = [0, 0];  % This line seems to reset the shift; consider revising if needed
+    obj.BeadXYshift = [0, 0];  % This line seems to reset the shift; consider revising if needed
 end
 
 function [sse, data] = gaussianD(x, input_im, R)
