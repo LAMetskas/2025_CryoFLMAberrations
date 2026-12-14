@@ -43,6 +43,8 @@ classdef PRPSF < handle
         PSF_size_forMLE;    % Size of PSF used in MLE cost function
         resizeFactor;       % FFT upsampling factor
         gBlur;              % Gaussian blur sigma
+        PSFmode = 'scalar'; % PSF model: 'scalar' (default) or 'vectorial'
+        RefractiveIndexSample = 1.33; % Refractive index of the sample medium (vitreous ice); used by the vectorial model
         CCDoffset;          % Camera baseline offset (ADU)
         Gain;               % Electron-to-ADU gain
 

@@ -16,14 +16,15 @@
 %    West Lafayette, Indiana, USA
 %
 %  Author: Hongjia Li
-%  Version: 1.0
-%  Date: 2025-07-24
+%  Version: 1.1
+%  Date: 2026-12-13
 % =========================================================================
 
 % Add DIPimage to MATLAB path (modify the path below to match your installation)
-addpath('C:\software\DIPimage 2.9\common\dipimage');
+dipimage_dir = 'C:\software\DIPimage 2.9\common\dipimage';
+addpath(dipimage_dir);
 dip_initialise;
-dipsetpref('ImageFilePath', 'C:\software\DIPimage 2.9\common\dipimage');
+dipsetpref('ImageFilePath', dipimage_dir);
 dipsetpref('DefaultMappingMode','lin');
 dipsetpref('TrueSize','off');
 set(0,'DefaultFigurePaperType','US Letter');
@@ -31,14 +32,25 @@ set(0,'DefaultAxesFontName', 'Arial');
 set(0,'DefaultAxesFontSize', 15);
 clc; close all;
 
-load('..\3. Test Data\1. Bead Stack RT\Beads_stack.mat')
+%% Select the dataset
+% 'RT'   : 3. Test Data/1. Bead Stack RT
+% 'Cryo' : 3. Test Data/2. Bead Stack Cryo
+dataset = 'RT';
+
+rootdir = fileparts(fileparts(mfilename('fullpath')));
+switch dataset
+    case 'RT',   data_dir = fullfile(rootdir, '3. Test Data', '1. Bead Stack RT');
+    case 'Cryo', data_dir = fullfile(rootdir, '3. Test Data', '2. Bead Stack Cryo');
+    otherwise,   error('dataset must be ''RT'' or ''Cryo''.');
+end
+load(fullfile(data_dir, 'Beads_stack.mat'), 'ims');   % variable ims: Y x X x Z, in ADU
 
 %% Add paths for required functions
-gitpath = '..\2. Phase Retrieval\Support\Github';
-addpath(fullfile(gitpath, 'helpers'));
+% pickbead is required from the helpers folder
+addpath(fullfile(rootdir, '2. Phase Retrieval', 'Support', 'Github', 'helpers'));
 
 %% Load image stack
-% Expected shape: [256 x 256  x 41]
+% Expected shape: [Y x X x Z], one image per axial position
 % Averaging across channels (if needed): ims_plane1 = squeeze(mean(ims, 3));
 ims_plane1 = ims;  % Using full input stack as-is
 
@@ -71,4 +83,6 @@ ims_Ztrue_plane1_s = subregion_ch1_s(:, :, 1:end);
 dipshow(ims_Ztrue_plane1_s, 'lin');
 
 % Save subregion
-save('subregion_ch1_s.mat', 'subregion_ch1_s');
+% Saved next to the raw data; main.m in '2. Phase Retrieval' reads this file
+save(fullfile(data_dir, 'subregion_ch1_s.mat'), 'subregion_ch1_s', 'ims_Ztrue_plane1_s');
+fprintf('Saved %s\n', fullfile(data_dir, 'subregion_ch1_s.mat'));

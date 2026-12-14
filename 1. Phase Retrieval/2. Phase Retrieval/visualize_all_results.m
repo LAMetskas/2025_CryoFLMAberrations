@@ -1,13 +1,8 @@
 clc; close all;
 
 %% Add necessary paths
-gitpath = '.\Support\Github';
-addpath(fullfile(gitpath, 'Live3DSMSN', 'SRsCMOS'));
-addpath(fullfile(gitpath, 'CUDAmex'));
-addpath(fullfile(gitpath, 'mex'));
-addpath(fullfile(gitpath, 'helpers'));
-
-addpath('.\Support\tag\RC1\PSF Toolbox');
+rootdir = fileparts(mfilename('fullpath'));
+addpath(fullfile(rootdir, 'Support', 'tag', 'RC1', 'PSF Toolbox'));
 
 %% Initialize PRPSF object
 disp('Visualize the pupil and metrics from phase retrieval...');
@@ -15,7 +10,7 @@ probj = PRPSF();
 
 % Define imaging system and acquisition parameters
 probj.PRstruct.NA           = 0.9;
-probj.PRstruct.Lambda       = 0.575; 
+probj.PRstruct.Lambda       = 0.525;   % emission wavelength in microns, same as main.m
 probj.PRstruct.RefractiveIndex = 1.0; 
 probj.Pixelsize             = 0.130;   % in microns
 
@@ -23,7 +18,13 @@ probj.Pixelsize             = 0.130;   % in microns
 probj.precomputeParam();
 
 %% Phase retrieval iterative loop
-save_dir = '..\3. Test Data\Cryo Temperature Bead Stack\';
+% Select the dataset (same as in main.m)
+dataset = 'RT';   % 'RT' or 'Cryo'
+switch dataset
+    case 'RT',   save_dir = fullfile(rootdir, '..', '3. Test Data', '1. Bead Stack RT', 'Results');
+    case 'Cryo', save_dir = fullfile(rootdir, '..', '3. Test Data', '2. Bead Stack Cryo', 'Results');
+    otherwise,   error('dataset must be ''RT'' or ''Cryo''.');
+end
 
 num_iterations=1;
 for iteration = 1:num_iterations

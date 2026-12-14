@@ -14,14 +14,15 @@
 %    West Lafayette, Indiana, USA
 %
 %  Author: Hongjia Li
-%  Version: 1.0
-%  Date: 2025-07-24
+%  Version: 1.1
+%  Date: 2026-12-13
 % =========================================================================
 
 clc; close all;
 
 %% === Add Required Toolbox ===
-addpath('./toolbox/tag/RC1/PSF Toolbox/');
+rootdir = fileparts(mfilename('fullpath'));
+addpath(fullfile(rootdir, 'toolbox', 'tag', 'RC1', 'PSF Toolbox'));
 
 %% === Initial Parameters ===
 imsz = 32;                          % Image patch size (pixels)
@@ -32,18 +33,19 @@ bg_num = 400;                       % Background photons (total)
 dist_Bi = 1;                        % Biplane separation (µm)
 start_z = -0.7;                     % Starting axial position (µm)
 step_size = 0.1;                    % Z-step size (µm)
-pixel_size = 0.13;                  % Pixel size (µm)
 
 %% === Load Aberration Model ===
 % Choose the aberration model from a phase retrieval output.
-aberrs = load('../1. Phase Retrieval/3. Test Data/1. Bead Stack RT/Results/PR-PSF_iteration_1.mat');
+aberrs = load(fullfile(rootdir, '..', '1. Phase Retrieval', '3. Test Data', ...
+    '1. Bead Stack RT', 'Results', 'PR-PSF_iteration_1.mat'));
+pixel_size = aberrs.probj.Pixelsize;  % Pixel size of the imaging system (µm)
 
 %% === Main Loop Over Photon Numbers ===
 for photon = photon_numbers
     
     %% Create Output Folder
-    resultfolder = sprintf("./test_data_simulation/biplanedis%.2f_bg_%d_intensity_%d", ...
-        dist_Bi, bg_num, photon);
+    resultfolder = fullfile(rootdir, "test_data_simulation", ...
+        sprintf("biplanedis%.2f_bg_%d_intensity_%d", dist_Bi, bg_num, photon));
     if ~exist(resultfolder, 'dir')
         mkdir(resultfolder);
         disp(['Created folder: ', resultfolder]);
@@ -64,7 +66,7 @@ for photon = photon_numbers
 
         % --- PSF Configuration (Common) ---
         PRstruct = aberrs.probj.PRstruct;
-        PRstruct.Lambda = 0.515;                                     % Wavelength (µm)
+        PRstruct.Lambda = 0.525;                                     % Wavelength (µm)
         PRstruct.Pupil.phase = zeros(128);                           % Initialize pupil phase
         PRstruct.Pupil.mag = zeros(128);                             % Initialize pupil magnitude
         PRstruct.Zernike_phase = aberrs.probj.phase_coefficients(1:end-2); % Zernike phase terms

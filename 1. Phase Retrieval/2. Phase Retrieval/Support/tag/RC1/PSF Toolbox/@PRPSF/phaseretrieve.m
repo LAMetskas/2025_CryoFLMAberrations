@@ -192,8 +192,9 @@ function [imgsOut, aberrPhase, pupil_mag, pupil_phase] = calc_img_fromCoeffVec(.
     % ==========================================================
     % Use precomputed parameters from PRPSF.precomputeParam()
     % ==========================================================
-    lambda     = obj.PRstruct.Lambda;
-    n3         = 1.0;           % immersion medium index (air)
+    lambda     = obj.PRstruct.Lambda;           % emission wavelength (µm)
+    n3         = obj.PRstruct.RefractiveIndex;  % immersion medium index (1.0 for air objectives)
+    n1         = obj.RefractiveIndexSample;     % sample medium index (vitreous ice, 1.33)
 
 
     % Initialize variables
@@ -224,8 +225,15 @@ function [imgsOut, aberrPhase, pupil_mag, pupil_phase] = calc_img_fromCoeffVec(.
     % --- Allocate output ---
     Nframes = numel(zVec);
     imgsOut = nan(PSF_size_forMLE, PSF_size_forMLE, Nframes);
-    vmode='scalar-equivalent';
-    % vmode='vectorial-dipole-2layer';
+    % PSF model, selected with obj.PSFmode ('scalar' or 'vectorial')
+    switch lower(obj.PSFmode)
+        case 'scalar'
+            vmode = 'scalar-equivalent';
+        case 'vectorial'
+            vmode = 'vectorial-dipole-2layer';
+        otherwise
+            error('PRPSF:PSFmode', 'Unknown PSFmode "%s". Use ''scalar'' or ''vectorial''.', obj.PSFmode);
+    end
     % --- Loop over z-positions ---
     R = size(pupil_mag,1);
     PSF_stack = zeros(R, R, Nframes);
@@ -246,10 +254,7 @@ function [imgsOut, aberrPhase, pupil_mag, pupil_phase] = calc_img_fromCoeffVec(.
                 PSF_stack(:,:,j) = Iimg_full;
      
            case 'vectorial-dipole-2layer'
-                % Optical constants
-                lambda = 0.515;       % µm
-                n1 = 1.33;            % sample (e.g., water or ice)
-                n3 = 1.00;            % immersion (air objective)
+                % Optical constants (taken from the object, see top of this function)
                 k0 = 2*pi/lambda;
             
                 % Use precomputed maps
@@ -269,6 +274,11 @@ function [imgsOut, aberrPhase, pupil_mag, pupil_phase] = calc_img_fromCoeffVec(.
                 pupil_phase   = aberrPhase;
                 % Pupil field (your existing pupil_mag and pupil_phase)
                 U0 = Aapo .* pupil_mag .* pupil_phase .* defocus_phase;
+
+                % Store the retrieved pupil (without defocus), as in the scalar branch
+                pupil_complex = pupil_mag .* pupil_phase;
+                Rpupil_mag(:, :, j) = abs(pupil_complex);
+                Rpupil_phase(:, :, j) = pupil_complex ./ Rpupil_mag(:, :, j);
             
                 % Freely rotating dipole ensemble → average over px, py, pz
                 Iimg_full = 0;

@@ -2,7 +2,8 @@
 %  Project: Cryo-FLM Phase Retrieval and Localization Toolboxes
 %
 %  Description:
-%    This script performs phase retrieval based on MLE
+%    This script performs 3D localization of biplane datasets by MLE,
+%    using a spline-interpolated PSF model from phase retrieval
 %
 %  Copyright (c) 2025 The Huang Lab
 %  All Rights Reserved.
@@ -14,22 +15,24 @@
 %    West Lafayette, Indiana, USA
 %
 %  Author: Hongjia Li
-%  Version: 1.0
-%  Date: 2025-07-24
+%  Version: 1.1
+%  Date: 2026-12-13
 % =========================================================================
 
 clc; close all;
 
 %% ========================== 1. PARAMETERS ===============================
 % --- Paths ---
-addpath('./toolbox/tag/RC1/PSF Toolbox/');
+rootdir = fileparts(mfilename('fullpath'));
+addpath(rootdir);   % helper functions and the localization MEX file
+addpath(fullfile(rootdir, 'toolbox', 'tag', 'RC1', 'PSF Toolbox'));
 
 % --- Input / Output ---
-data_file = ['..\2. Data Simulation Biplane\test_data_simulation\' ...
-    'biplanedis1.00_bg_400_intensity_10000\subregions_beads1.mat'];
-aberration_file = ['../1. Phase Retrieval/3. Test Data/1. Bead Stack RT/' ...
-    'Results/PR-PSF_iteration_1.mat'];
-save_root = fullfile('.', 'loc_results\');
+data_file = fullfile(rootdir, '..', '2. Data Simulation Biplane', 'test_data_simulation', ...
+    'biplanedis1.00_bg_400_intensity_10000', 'subregions_beads1.mat');
+aberration_file = fullfile(rootdir, '..', '1. Phase Retrieval', '3. Test Data', ...
+    '1. Bead Stack RT', 'Results', 'PR-PSF_iteration_1.mat');
+save_root = fullfile(rootdir, 'loc_results');
 
 % --- Bead & Model ---
 bead_idx = 1;               % Bead index
@@ -46,7 +49,7 @@ z_values = -0.7:0.1:0.7;    % Z positions for initial guess
 frames_per_z = 100;         % Frames per Z position
 
 % --- PSF Parameters ---
-lambda_override = 0.515;    % Wavelength override (µm)
+lambda_override = 0.525;    % Wavelength override (µm)
 psf_size = 128;             % PSF grid size
 dist_biplane = 1;           % Biplane separation (µm)
 bin = 4;                    % Binning factor
